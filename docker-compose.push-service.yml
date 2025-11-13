@@ -1,0 +1,75 @@
+# Push Service Docker Compose Configuration
+# Add this to your main docker-compose.yml or use as reference
+
+services:
+  # Push Notification Service
+  push-service:
+    build:
+      context: ./push-service
+      dockerfile: Dockerfile
+    container_name: push-service
+    environment:
+      # API Key for service authentication
+      - USER_SERVICE_API_KEY=API_KEY_PUSH_SERVICE_456
+      
+      # RabbitMQ Configuration
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=guest
+      - RABBITMQ_PASS=guest
+      
+      # External Services
+      - USER_SERVICE_BASE_URL=http://user-service:8081
+      - TEMPLATE_SERVICE_BASE_URL=http://template-service:8082
+      
+      # Queue Name
+      - PUSH_QUEUE_NAME=push.queue
+      
+      # Firebase Configuration
+      - FIREBASE_CREDENTIALS_PATH=/app/firebase-credentials.json
+    
+    volumes:
+      # Mount Firebase credentials (optional - comment out if not using Firebase)
+      - ./push-service/firebase-credentials.json:/app/firebase-credentials.json:ro
+    
+    depends_on:
+      - rabbitmq
+      - user-service
+      - template-service
+    
+    networks:
+      - notification-network
+    
+    restart: unless-stopped
+    
+    # Health check (optional)
+    healthcheck:
+      test: ["CMD", "python", "-c", "import pika; pika.BlockingConnection(pika.ConnectionParameters('rabbitmq'))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    
+    # Resource limits (optional)
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+      
+      # Scaling configuration (Docker Swarm/Kubernetes)
+      replicas: 2  # Run 2 instances for high availability
+    
+    # Logging configuration
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  notification-network:
+    driver: bridge
